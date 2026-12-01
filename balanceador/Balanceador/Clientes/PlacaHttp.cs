@@ -10,7 +10,7 @@ namespace Balanceador.Clientes;
 public sealed class PlacaHttp(string id, HttpClient cliente) : IPlaca
 {
     private const int LimiteBytesPublicacaoBloco = 4096;
-    private static readonly TimeSpan TimeoutLeitura = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan TimeoutLeitura = TimeSpan.FromSeconds(4);
     private static readonly JsonSerializerOptions OpcoesJsonWeb = new(JsonSerializerDefaults.Web);
 
     public string Id => id;

@@ -108,6 +108,8 @@ inline bool conectarWifi() {
   }
 
   registrarMac("MAC STA utilizado", efetivo);
+  WiFi.setSleep(false);
+  esp_wifi_set_ps(WIFI_PS_NONE);
   WiFi.setAutoReconnect(true);
   Serial.printf("[WiFi] No %s: iniciando conexao.\n", NODE_NAME);
   WiFi.begin(WIFI_SSID, WIFI_PASS);

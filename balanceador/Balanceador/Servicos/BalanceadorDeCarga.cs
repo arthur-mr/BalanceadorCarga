@@ -7,15 +7,20 @@ namespace Balanceador.Servicos;
 public sealed class BalanceadorDeCarga(
     IEnumerable<IPlaca> transportes,
     TimeProvider? relogio = null,
-    int intervaloAtribuicaoMs = 0)
+    int intervaloAtribuicaoMs = 0,
+    int falhasConsecutivasParaOffline = 1,
+    int idadeMaximaTelemetriaMs = 3000)
 {
     public const int DuracaoTarefaSegundos = 20;
 
     private const int LimiteFila = 100;
     private const int MaximoTentativas = 3;
     private const int MaximoTrabalhosHistorico = 200;
-    private const int IdadeMaximaTelemetriaMs = 3000;
     private const double LimiteCpu = 85.0;
+    private static readonly TimeSpan TimeoutCancelamentoFalha = TimeSpan.FromSeconds(1);
+
+    private readonly int limiteFalhasOffline = Math.Max(1, falhasConsecutivasParaOffline);
+    private readonly int limiteIdadeTelemetriaMs = Math.Max(1000, idadeMaximaTelemetriaMs);
 
     private readonly object trava = new();
     private readonly SemaphoreSlim travaCiclo = new(1);
@@ -240,7 +245,7 @@ public sealed class BalanceadorDeCarga(
     private bool TelemetriaValida(EstadoPlaca placa) =>
         placa.Online &&
         placa.Saude is { CpuValida: true, IdadeAmostraMs: >= 0 } saude &&
-        saude.IdadeAmostraMs + (relogio.GetUtcNow() - placa.AtualizadoEm).TotalMilliseconds <= IdadeMaximaTelemetriaMs;
+        saude.IdadeAmostraMs + (relogio.GetUtcNow() - placa.AtualizadoEm).TotalMilliseconds <= limiteIdadeTelemetriaMs;
 
     private bool PlacaElegivel(EstadoPlaca placa) =>
         placa.Habilitada &&
@@ -399,11 +404,15 @@ public sealed class BalanceadorDeCarga(
             {
                 trabalho.Estado = EstadosTrabalho.Falhou;
                 trabalho.Erro = $"Aceitação incerta: {erro.Message}";
-                placa.Erro = trabalho.Erro;
-                placa.Online = false;
+                placa.FalhasConsecutivas++;
+                if (!placa.Online || placa.FalhasConsecutivas >= limiteFalhasOffline)
+                {
+                    placa.Erro = trabalho.Erro;
+                    placa.Online = false;
+                }
             }
 
-            await TentarCancelar(placa, trabalho.Id, cancelamento);
+            await TentarCancelarComLimite(placa, trabalho.Id, cancelamento);
         }
     }
 
@@ -503,6 +512,7 @@ public sealed class BalanceadorDeCarga(
                 placa.Saude = saude;
                 placa.Online = true;
                 placa.AtualizadoEm = relogio.GetUtcNow();
+                placa.FalhasConsecutivas = 0;
                 placa.Erro = null;
             }
 
@@ -517,6 +527,12 @@ public sealed class BalanceadorDeCarga(
             Trabalho[] reservas;
             lock (trava)
             {
+                placa.FalhasConsecutivas++;
+                if (placa.Online && placa.FalhasConsecutivas < limiteFalhasOffline)
+                {
+                    return;
+                }
+
                 placa.Online = false;
                 placa.Erro = erro.Message;
                 reservas = placa.Reservas.OfType<Trabalho>().ToArray();
@@ -528,10 +544,8 @@ public sealed class BalanceadorDeCarga(
                 }
             }
 
-            foreach (var trabalho in reservas)
-            {
-                await TentarCancelar(placa, trabalho.Id, cancelamento);
-            }
+            await Task.WhenAll(reservas.Select(trabalho =>
+                TentarCancelarComLimite(placa, trabalho.Id, cancelamento)));
         }
     }
 
@@ -706,6 +720,13 @@ public sealed class BalanceadorDeCarga(
         {
             await placa.Transporte.AvancarBloco(trabalho.Id, publicacao.Publicacao, esperado, cancelamento);
         }
+    }
+
+    private static async Task TentarCancelarComLimite(EstadoPlaca placa, string id, CancellationToken cancelamento)
+    {
+        using var limite = CancellationTokenSource.CreateLinkedTokenSource(cancelamento);
+        limite.CancelAfter(TimeoutCancelamentoFalha);
+        await TentarCancelar(placa, id, limite.Token);
     }
 
     private static async Task TentarCancelar(EstadoPlaca placa, string id, CancellationToken cancelamento)

@@ -630,6 +630,8 @@ void setup() {
   if (wifiPronto) {
     configurarServidor();
   }
+
+  vTaskPrioritySet(nullptr, 2);
 }
 
 void loop() {
@@ -664,5 +666,5 @@ void loop() {
     }
   }
 
-  delay(2);
+  delay(1);
 }

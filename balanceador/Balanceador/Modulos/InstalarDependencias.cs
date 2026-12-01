@@ -23,11 +23,23 @@ public static class InstalarDependencias
         }
 
         PlacaHttp[] placas = CriarPlacas(configuracao, modo, simuladores.Length);
+        bool hardware = modo == "Hardware";
         int intervaloAtribuicaoMs = configuracao.GetValue("Balancer:IntervaloAtribuicaoMs", 1000);
-        var balanceador = new BalanceadorDeCarga(placas, intervaloAtribuicaoMs: intervaloAtribuicaoMs);
+        int falhasConsecutivasParaOffline = configuracao.GetValue("Balancer:FalhasConsecutivasParaOffline", hardware ? 3 : 1);
+        int idadeMaximaTelemetriaMs = configuracao.GetValue("Balancer:IdadeMaximaTelemetriaMs", hardware ? 8000 : 3000);
+        int intervaloCicloMs = configuracao.GetValue("Balancer:IntervaloCicloMs", hardware ? 500 : 250);
+
+        var balanceador = new BalanceadorDeCarga(
+            placas,
+            intervaloAtribuicaoMs: intervaloAtribuicaoMs,
+            falhasConsecutivasParaOffline: falhasConsecutivasParaOffline,
+            idadeMaximaTelemetriaMs: idadeMaximaTelemetriaMs);
 
         servicos.AddSingleton(balanceador);
-        servicos.AddHostedService<TrabalhadorBalanceamento>();
+        servicos.AddHostedService(provedor => new TrabalhadorBalanceamento(
+            balanceador,
+            provedor.GetRequiredService<ILogger<TrabalhadorBalanceamento>>(),
+            intervaloCicloMs));
 
         return modo;
     }
@@ -53,8 +65,12 @@ public static class InstalarDependencias
             var cliente = new HttpClient
             {
                 BaseAddress = new Uri(endereco.TrimEnd('/') + "/"),
-                Timeout = TimeSpan.FromSeconds(2)
+                Timeout = TimeSpan.FromSeconds(modo == "Hardware" ? 4 : 2)
             };
+            if (modo == "Hardware")
+            {
+                cliente.DefaultRequestHeaders.ConnectionClose = true;
+            }
             return new PlacaHttp(id, cliente);
         }).ToArray();
     }

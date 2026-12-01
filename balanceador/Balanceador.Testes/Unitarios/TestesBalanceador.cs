@@ -310,6 +310,57 @@ public class TestesBalanceador
     }
 
     [Fact]
+    public async Task ToleraFalhasPontuaisAntesDeMarcarPlacaOffline()
+    {
+        var placa = new PlacaFalsa("A") { Cpu = [25, 35] };
+        var balanceador = new BalanceadorDeCarga([placa], falhasConsecutivasParaOffline: 3);
+        var trabalho = balanceador.AdicionarTarefa("leve");
+
+        await balanceador.ExecutarCiclo(default);
+        Assert.Equal(EstadosTrabalho.Executando, trabalho.Estado);
+
+        placa.Offline = true;
+        await balanceador.ExecutarCiclo(default);
+        await balanceador.ExecutarCiclo(default);
+
+        var painelDuranteOscilacao = balanceador.ObterPainel().Placas[0];
+        Assert.True(painelDuranteOscilacao.Online);
+        Assert.Null(painelDuranteOscilacao.Erro);
+        Assert.Equal(30, painelDuranteOscilacao.Cpu);
+        Assert.Equal(EstadosTrabalho.Executando, trabalho.Estado);
+
+        placa.Offline = false;
+        await balanceador.ExecutarCiclo(default);
+
+        placa.Offline = true;
+        await balanceador.ExecutarCiclo(default);
+        await balanceador.ExecutarCiclo(default);
+        Assert.True(balanceador.ObterPainel().Placas[0].Online);
+
+        await balanceador.ExecutarCiclo(default);
+        var painelOffline = balanceador.ObterPainel().Placas[0];
+        Assert.False(painelOffline.Online);
+        Assert.NotNull(painelOffline.Erro);
+        Assert.Equal(EstadosTrabalho.Falhou, trabalho.Estado);
+    }
+
+    [Fact]
+    public async Task MantemCpuValidaDentroDaJanelaConfiguradaDeTelemetria()
+    {
+        var relogio = new RelogioTeste();
+        var placa = new PlacaFalsa("A") { Cpu = [40, 20], IdadeAmostra = 900 };
+        var balanceador = new BalanceadorDeCarga([placa], relogio, idadeMaximaTelemetriaMs: 8000);
+
+        await balanceador.ExecutarCiclo(default);
+        relogio.Avancar(5000);
+
+        Assert.Equal(30, balanceador.ObterPainel().Placas[0].Cpu);
+
+        relogio.Avancar(2200);
+        Assert.Null(balanceador.ObterPainel().Placas[0].Cpu);
+    }
+
+    [Fact]
     public void LimiteDeFilaEValidacaoDeNivel()
     {
         var balanceador = new BalanceadorDeCarga([]);

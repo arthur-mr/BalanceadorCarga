@@ -2,11 +2,14 @@ namespace Balanceador.Servicos;
 
 public sealed class TrabalhadorBalanceamento(
     BalanceadorDeCarga balanceador,
-    ILogger<TrabalhadorBalanceamento> registro) : BackgroundService
+    ILogger<TrabalhadorBalanceamento> registro,
+    int intervaloCicloMs = 250) : BackgroundService
 {
+    private readonly TimeSpan intervaloCiclo = TimeSpan.FromMilliseconds(Math.Max(50, intervaloCicloMs));
+
     protected override async Task ExecuteAsync(CancellationToken cancelamento)
     {
-        using var temporizador = new PeriodicTimer(TimeSpan.FromMilliseconds(250));
+        using var temporizador = new PeriodicTimer(intervaloCiclo);
         try
         {
             do

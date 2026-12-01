@@ -10,6 +10,7 @@ public sealed class EstadoPlaca(IPlaca transporte)
     public IPlaca Transporte { get; } = transporte;
     public bool Online { get; set; }
     public string? Erro { get; set; }
+    public int FalhasConsecutivas { get; set; }
     public SaudePlaca? Saude { get; set; }
     public DateTimeOffset AtualizadoEm { get; set; }
     public bool Habilitada { get; set; } = true;
