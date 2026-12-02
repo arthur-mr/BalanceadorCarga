@@ -361,6 +361,24 @@ public class TestesBalanceador
     }
 
     [Fact]
+    public async Task TimeoutAoCancelarEmPlacaDesligadaNaoDerrubaBalanceador()
+    {
+        var placa = new PlacaFalsa("A") { TravarCancelamento = true };
+        var balanceador = new BalanceadorDeCarga([placa]);
+        var trabalho = balanceador.AdicionarTarefa("leve");
+
+        await balanceador.ExecutarCiclo(default);
+        placa.Offline = true;
+
+        await balanceador.ExecutarCiclo(default);
+
+        var painel = balanceador.ObterPainel();
+        Assert.False(painel.Placas[0].Online);
+        Assert.Equal(EstadosTrabalho.Falhou, trabalho.Estado);
+        Assert.Single(painel.Fila);
+    }
+
+    [Fact]
     public void LimiteDeFilaEValidacaoDeNivel()
     {
         var balanceador = new BalanceadorDeCarga([]);

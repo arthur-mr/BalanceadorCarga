@@ -9,6 +9,7 @@ internal sealed class PlacaFalsa(string id) : IPlaca
     public string Id => id;
     public bool Offline { get; set; }
     public bool IgnorarCancelamento { get; set; }
+    public bool TravarCancelamento { get; set; }
     public bool PerderAceitacao { get; set; }
     public bool CpuValida { get; set; } = true;
     public int QuantidadeVagas { get; set; } = 4;
@@ -86,8 +87,13 @@ internal sealed class PlacaFalsa(string id) : IPlaca
         return Task.FromResult(Resultados.Values.Single(resultado => resultado.Id == identificador));
     }
 
-    public Task Cancelar(string identificador, CancellationToken cancelamento)
+    public async Task Cancelar(string identificador, CancellationToken cancelamento)
     {
+        if (TravarCancelamento)
+        {
+            await Task.Delay(Timeout.Infinite, cancelamento);
+        }
+
         Verificar();
         foreach (var (vaga, resultado) in Resultados.ToArray())
         {
@@ -96,8 +102,6 @@ internal sealed class PlacaFalsa(string id) : IPlaca
                 Resultados[vaga] = resultado with { Estado = EstadosTrabalho.Cancelado };
             }
         }
-
-        return Task.CompletedTask;
     }
 
     public Task<PublicacaoBloco?> ConsultarBloco(string identificador, CancellationToken cancelamento)

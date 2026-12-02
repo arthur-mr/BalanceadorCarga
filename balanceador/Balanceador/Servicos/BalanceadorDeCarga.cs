@@ -726,16 +726,22 @@ public sealed class BalanceadorDeCarga(
     {
         using var limite = CancellationTokenSource.CreateLinkedTokenSource(cancelamento);
         limite.CancelAfter(TimeoutCancelamentoFalha);
-        await TentarCancelar(placa, id, limite.Token);
+        await TentarCancelar(placa, id, limite.Token, cancelamento);
     }
 
-    private static async Task TentarCancelar(EstadoPlaca placa, string id, CancellationToken cancelamento)
+    private static async Task TentarCancelar(
+        EstadoPlaca placa,
+        string id,
+        CancellationToken cancelamentoOperacao,
+        CancellationToken? cancelamentoExterno = null)
     {
+        CancellationToken tokenExterno = cancelamentoExterno ?? cancelamentoOperacao;
+
         try
         {
-            await placa.Transporte.Cancelar(id, cancelamento);
+            await placa.Transporte.Cancelar(id, cancelamentoOperacao);
         }
-        catch (Exception erro) when (erro is not OperationCanceledException || !cancelamento.IsCancellationRequested)
+        catch (Exception erro) when (erro is not OperationCanceledException || !tokenExterno.IsCancellationRequested)
         {
         }
     }
